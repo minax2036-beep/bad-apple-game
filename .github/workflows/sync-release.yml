@@ -2,10 +2,11 @@ name: Sync Release Zip to Repo
 
 on:
   release:
-    types: [published] # リリースが公開されたときに実行
+    types: [published] # リリース公開時に自動実行
+  workflow_dispatch:   # 手動実行ボタン（Run workflow）を追加
 
 permissions:
-  contents: write # リポジトリにファイルを書き込む権限
+  contents: write
 
 jobs:
   deploy-zip:
@@ -13,25 +14,30 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
 
       - name: Download and extract release zip
         env:
           GH_TOKEN: ${{ github.token }}
+          # リリース実行時はそのタグ、ボタン手動実行時は「最新リリース」を対象にする
           TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          # 一時フォルダ(/tmp)にZipをダウンロード（リポジトリ内にZipが残らないようにするため）
-          gh release download "$TAG_NAME" --pattern "*.zip" --output /tmp/game.zip --clobber
-          
-          # リポジトリのルートに上書き解凍
+          if [ -n "$TAG_NAME" ]; then
+            gh release download "$TAG_NAME" --pattern "*.zip" --output /tmp/game.zip --clobber
+          else
+            gh release download --pattern "*.zip" --output /tmp/game.zip --clobber
+          fi
           unzip -o /tmp/game.zip -d ./
 
       - name: Commit and push changes
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@https://github.com"
           git add .
-          # 変更がある場合のみコミット＆プッシュ
           if ! git diff --staged --quiet; then
-            git commit -m "Deploy extracted files from release ${{ github.event.release.tag_name }}"
-            git push
+            git commit -m "Deploy extracted files from release"
+            git push origin HEAD:$DEFAULT_BRANCH
           fi
