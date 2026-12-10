@@ -1,0 +1,34 @@
+name: Sync Release Asset to Repo
+
+on:
+  release:
+    types: [published] # リリースが公開されたときに実行
+
+permissions:
+  contents: write # リポジトリにファイルを書き込む権限
+
+jobs:
+  copy-asset:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ github.event.release.tag_name }}
+        run: |
+          # リリースに添付されたHTMLファイル（*.html）をダウンロードして index.html にリネーム
+          gh release download "$TAG_NAME" --pattern "*.html" --output index.html --clobber
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git add index.html
+          # 変更がある場合のみコミット＆プッシュ
+          if ! git diff --staged --quiet; then
+            git commit -m "Update index.html from release ${{ github.event.release.tag_name }}"
+            git push
+          fi
