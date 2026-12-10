@@ -1,4 +1,4 @@
-name: Sync Release Asset to Repo
+name: Sync Release Zip to Repo
 
 on:
   release:
@@ -8,27 +8,30 @@ permissions:
   contents: write # リポジトリにファイルを書き込む権限
 
 jobs:
-  copy-asset:
+  deploy-zip:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download release asset
+      - name: Download and extract release zip
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          # リリースに添付されたHTMLファイル（*.html）をダウンロードして index.html にリネーム
-          gh release download "$TAG_NAME" --pattern "*.html" --output index.html --clobber
+          # 一時フォルダ(/tmp)にZipをダウンロード（リポジトリ内にZipが残らないようにするため）
+          gh release download "$TAG_NAME" --pattern "*.zip" --output /tmp/game.zip --clobber
+          
+          # リポジトリのルートに上書き解凍
+          unzip -o /tmp/game.zip -d ./
 
       - name: Commit and push changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@https://github.com"
-          git add index.html
+          git add .
           # 変更がある場合のみコミット＆プッシュ
           if ! git diff --staged --quiet; then
-            git commit -m "Update index.html from release ${{ github.event.release.tag_name }}"
+            git commit -m "Deploy extracted files from release ${{ github.event.release.tag_name }}"
             git push
           fi
